@@ -34,6 +34,9 @@ main { padding: 0 14px; }
 .week .bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 8px; }
 .week .bar div { height: 100%; background: var(--kcal); width: 0; }
 .week .bar div.over { background: var(--over); }
+.week .gap { margin-top: 14px; }
+#dayBar { background: var(--protein); }
+#dayBar.over { background: var(--over); }
 
 .meal h3 { font-size: 13px; color: var(--muted); margin: 14px 0 4px; }
 .list { list-style: none; margin: 0; padding: 0; }
@@ -67,3 +70,9 @@ video { width: 100%; border-radius: 12px; background: #000; aspect-ratio: 4 / 3;
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button { font-size: 13px; padding: 6px 10px; }
 #step-confirm .primary { width: 100%; padding: 14px; margin-top: 12px; }
+textarea { font: inherit; font-size: 15px; width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); margin: 6px 0; }
+.wide { width: 100%; padding: 14px; margin-top: 12px; }
+.streaks { margin: 8px 0 0; }
+.item .acts { display: flex; gap: 2px; }
+.item .again { border: 0; background: none; color: var(--muted); font-size: 16px; }
+.item .tap { flex: 1; cursor: pointer; }

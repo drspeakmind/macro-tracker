@@ -48,10 +48,25 @@ npm test
 
 `tests/backend.test.js` runs `Code.gs` against fake Apps Script services. `tests/ui.test.js` drives the app in headless Chromium against that fake backend and a stubbed Open Food Facts.
 
+## Claude app Shortcuts (Phase 2)
+
+[`docs/shortcuts.md`](docs/shortcuts.md) shows how to build three Shortcuts. Each uses the Claude app you already have, so you don't need an API key:
+
+- **Log food:** type or say what you ate. Claude works out the macros and the Shortcut logs them.
+- **Snap meal:** take a photo of a plate and get an estimate with a range. If the Shortcut can't send the photo, use the Claude app and then **+ > Paste from Claude** in the tracker.
+- **How am I doing?:** a short update from Claude on today and the week, with a suggestion for what to eat next.
+
+The guide also covers optional 8 PM and morning reminder automations.
+
+In the app you can also:
+
+- tap an entry to edit it
+- tap ↻ to log the same food again today
+- see your logging and protein streaks under the week budget
+
 ## Coming next
 
-- **Phase 2:** meal photo estimates through a Shortcut and the Claude app, label text reading, re-logging past meals, editing entries and streaks.
-- **Phase 3:** reminder automations, a weekly review and a history calendar.
+- **Phase 3:** a weekly review, a history calendar and a weight chart range picker.
 
 See the plan doc for details.
 

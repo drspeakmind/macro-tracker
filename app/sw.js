@@ -1,6 +1,6 @@
 // Caches the app shell so it opens instantly and works with poor signal.
 // Data requests (Apps Script, Open Food Facts) always go to the network.
-const CACHE = 'macros-v1';
+const CACHE = 'macros-v2';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'vendor/zxing-browser.min.js', 'icons/icon-180.png'];
 
 self.addEventListener('install', (e) => {
