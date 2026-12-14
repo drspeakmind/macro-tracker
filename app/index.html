@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Macros">
+  <meta name="theme-color" content="#f6f6f4">
+  <title>Macros</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="top">
+    <button id="prevDay" class="icon" aria-label="Previous day">&#8249;</button>
+    <h1 id="dayTitle">Today</h1>
+    <button id="nextDay" class="icon" aria-label="Next day">&#8250;</button>
+  </header>
+
+  <main>
+    <!-- Today -->
+    <section id="view-today" class="view active">
+      <div id="banner" class="banner hidden"></div>
+      <div class="rings" id="rings"></div>
+      <div class="card week">
+        <div class="row"><span>Week budget</span><span id="weekText"></span></div>
+        <div class="bar"><div id="weekBar"></div></div>
+      </div>
+      <div id="entries"></div>
+    </section>
+
+    <!-- Weight -->
+    <section id="view-weight" class="view">
+      <div class="card">
+        <div class="row">
+          <label for="weightInput">Today's weight</label>
+          <div class="seg" id="unitSeg">
+            <button data-unit="kg" class="on">kg</button><button data-unit="st">st lb</button>
+          </div>
+        </div>
+        <div class="row weight-entry">
+          <input id="weightInput" type="number" inputmode="decimal" step="0.1" placeholder="76.5">
+          <span id="weightUnitLabel">kg</span>
+          <button id="saveWeight" class="primary">Save</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row"><span>7-day average</span><strong id="avgText">–</strong></div>
+        <div class="row"><span>To goal</span><strong id="goalText">–</strong></div>
+        <svg id="weightChart" viewBox="0 0 340 160" role="img" aria-label="Weight over the last 90 days"></svg>
+      </div>
+      <ul id="weightList" class="list"></ul>
+    </section>
+
+    <!-- Settings -->
+    <section id="view-settings" class="view">
+      <div class="card">
+        <label>Backend web app URL<input id="setUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
+        <label>Passcode<input id="setKey" type="text" autocomplete="off" autocapitalize="off"></label>
+        <button id="saveSettings" class="primary">Save and test</button>
+        <p id="settingsMsg" class="muted"></p>
+      </div>
+      <p class="muted">Targets live in the Settings tab of your Google Sheet. Change them there.</p>
+    </section>
+  </main>
+
+  <button id="addBtn" class="fab" aria-label="Add food">+</button>
+
+  <nav class="tabs">
+    <button data-view="today" class="on">Today</button>
+    <button data-view="weight">Weight</button>
+    <button data-view="settings">Settings</button>
+  </nav>
+
+  <!-- Add food sheet -->
+  <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet-body">
+      <div class="row"><h2 id="sheetTitle">Add food</h2><button id="closeSheet" class="icon" aria-label="Close">&times;</button></div>
+
+      <div id="step-choose">
+        <button id="chooseScan" class="big">Scan barcode</button>
+        <button id="chooseManual" class="big">Type it in</button>
+        <div id="savedFoods"></div>
+      </div>
+
+      <div id="step-scan" class="hidden">
+        <video id="video" playsinline muted></video>
+        <p class="muted">Point at the barcode. Or type the number:</p>
+        <div class="row"><input id="barcodeInput" inputmode="numeric" placeholder="5000000000000"><button id="lookupBtn">Look up</button></div>
+        <p id="scanMsg" class="muted"></p>
+      </div>
+
+      <form id="step-confirm" class="hidden">
+        <label>Food<input id="fName" required></label>
+        <div id="per100" class="hidden">
+          <p class="muted" id="per100Text"></p>
+          <label>Amount eaten (g)<input id="fGrams" type="number" inputmode="decimal" step="1"></label>
+          <div class="chips" id="portionChips"></div>
+        </div>
+        <div class="grid4">
+          <label>kcal<input id="fKcal" type="number" inputmode="decimal" step="1" required></label>
+          <label>Carbs g<input id="fCarbs" type="number" inputmode="decimal" step="0.1"></label>
+          <label>Protein g<input id="fProtein" type="number" inputmode="decimal" step="0.1"></label>
+          <label>Fat g<input id="fFat" type="number" inputmode="decimal" step="0.1"></label>
+        </div>
+        <label>Meal
+          <select id="fMeal"><option>breakfast</option><option>lunch</option><option>dinner</option><option>snack</option></select>
+        </label>
+        <button type="submit" class="primary">Log</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="vendor/zxing-browser.min.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>
