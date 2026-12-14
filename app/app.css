@@ -76,3 +76,7 @@ textarea { font: inherit; font-size: 15px; width: 100%; padding: 10px; border: 1
 .item .acts { display: flex; gap: 2px; }
 .item .again { border: 0; background: none; color: var(--muted); font-size: 16px; }
 .item .tap { flex: 1; cursor: pointer; }
+.meal h3 { display: flex; justify-content: space-between; align-items: center; }
+.meal h3 .save { font-size: 12px; padding: 3px 8px; color: var(--kcal); font-weight: 600; }
+#savedMeals .item { cursor: pointer; }
+#entries { padding-bottom: 84px; }

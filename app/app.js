@@ -108,7 +108,8 @@ function renderDay(day) {
     const list = day.entries.filter((e) => (e.meal || 'snack') === m);
     if (!list.length) return '';
     const kcal = list.reduce((s, e) => s + e.kcal, 0);
-    return `<div class="meal"><h3>${m[0].toUpperCase() + m.slice(1)} · ${r0(kcal)} kcal</h3><ul class="list">${list.map((e) => `
+    return `<div class="meal"><h3><span>${m[0].toUpperCase() + m.slice(1)} · ${r0(kcal)} kcal</span>
+      <button class="save" data-save="${m}">Save as meal</button></h3><ul class="list">${list.map((e) => `
       <li class="item"><div class="tap" data-edit="${esc(e.entry_id)}"><div>${esc(e.food_name)}</div>
         <div class="sub">${esc(e.amount || '')} ${r0(e.kcal)} kcal · P ${r1(e.protein_g)} · C ${r1(e.carbs_g)} · F ${r1(e.fat_g)}${e.confidence ? ' · estimate' : ''}</div></div>
         <div class="acts"><button class="again" data-again="${esc(e.entry_id)}" aria-label="Log ${esc(e.food_name)} again today">&#8635;</button>
@@ -123,6 +124,19 @@ function esc(s) {
 
 $('entries').addEventListener('click', async (ev) => {
   const find = (id) => state.day.entries.find((e) => e.entry_id === id);
+  const save = ev.target.closest('[data-save]');
+  if (save) {
+    const slot = save.dataset.save;
+    const name = prompt('Name this meal, e.g. "usual lunch". Say this name to the Log food Shortcut to log it.', `usual ${slot}`);
+    if (!name) return;
+    try {
+      const items = state.day.entries.filter((e) => (e.meal || 'snack') === slot);
+      const r = await api('saveMeal', { name, items });
+      banner(`${r.replaced ? 'Updated' : 'Saved'} "${name}". Find it at the top of + Add food.`);
+      setTimeout(() => banner(''), 4000);
+    } catch (e) { banner(e.message); }
+    return;
+  }
   const del = ev.target.closest('.del'), again = ev.target.closest('[data-again]'), edit = ev.target.closest('[data-edit]');
   try {
     if (del) {
@@ -189,12 +203,31 @@ $('addBtn').onclick = async () => {
   $('sheet').classList.remove('hidden');
   showStep('step-choose');
   try {
+    const [{ meals }] = await Promise.all([api('meals').catch(() => ({ meals: [] }))]);
+    state.meals = meals;
+    $('savedMeals').innerHTML = meals.length ? '<p class="muted">Your meals</p><ul class="list">' +
+      meals.slice(0, 8).map((m, i) => `<li class="item" data-meal="${i}"><div><div>${esc(m.name)}</div>
+        <div class="sub">${m.items.length} items · ${m.kcal} kcal · P ${m.protein_g}</div></div><span class="sub">Log</span></li>`).join('') + '</ul>' : '';
+  } catch (e) { $('savedMeals').innerHTML = ''; }
+  try {
     state.foods = (await api('foods')).foods;
     $('savedFoods').innerHTML = state.foods.length ? '<p class="muted">Your foods</p><ul class="list">' +
       state.foods.slice(0, 15).map((f, i) => `<li class="item" data-i="${i}"><div><div>${esc(f.name)}</div>
         <div class="sub">${esc(f.brand || '')} ${r0(f.kcal_100g)} kcal / 100 g</div></div></li>`).join('') + '</ul>' : '';
   } catch (e) { $('savedFoods').innerHTML = ''; }
 };
+
+$('savedMeals').addEventListener('click', async (ev) => {
+  const li = ev.target.closest('[data-meal]');
+  if (!li) return;
+  const m = state.meals[li.dataset.meal];
+  li.querySelector('.sub:last-child').textContent = 'Logging…';
+  try {
+    await api('logMeal', { meal_id: m.meal_id, meal: defaultMeal(), date: state.date });
+    $('sheet').classList.add('hidden');
+    loadDay();
+  } catch (e) { alert('Could not log: ' + e.message); }
+});
 
 $('savedFoods').addEventListener('click', (ev) => {
   const li = ev.target.closest('[data-i]');

@@ -13,6 +13,7 @@ const TABS = {
   Foods: ['food_id', 'barcode', 'name', 'brand', 'serving_g', 'kcal_100g', 'carbs_100g', 'protein_100g', 'fat_100g',
     'fibre_100g', 'sugar_100g', 'times_logged', 'last_used'],
   Settings: ['key', 'value', 'notes'],
+  Meals: ['meal_id', 'name', 'items_json', 'times_logged', 'last_used'],
 };
 
 const DEFAULT_SETTINGS = [
@@ -96,6 +97,7 @@ function handle_(raw) {
     const actions = {
       day: day_, addEntry: addEntry_, updateEntry: updateEntry_, deleteEntry: deleteEntry_, addWeight: addWeight_,
       foods: foods_, status: status_, summary: summary_, parseText: parseText_, logText: logText_,
+      meals: meals_, saveMeal: saveMeal_, logMeal: logMeal_, deleteMeal: deleteMeal_,
     };
     const name = Object.keys(actions).filter(function (a) { return a.toLowerCase() === String(req.action || '').toLowerCase(); })[0];
     const fn = actions[name];
@@ -116,7 +118,17 @@ function json_(obj) {
 
 // ---------- helpers ----------
 
-function sheet_(name) { return SpreadsheetApp.getActive().getSheetByName(name); }
+// Creates a tab on first use, so sheets set up before a tab existed keep working.
+function sheet_(name) {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(name);
+  if (!sh && TABS[name]) {
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, TABS[name].length).setValues([TABS[name]]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
 
 function rows_(name) {
   const sh = sheet_(name);
@@ -399,13 +411,26 @@ function parseText_(req) {
 }
 
 function logText_(req) {
-  const items = parseFoodText_(req.text);
-  if (!items.length) throw new Error('No foods found in the text. Each line needs a name, a | and kcal.');
+  let items = parseFoodText_(req.text);
   const meal = req.meal || defaultMeal_();
+  const date = req.date || today_();
+  // If what Neil said names a saved meal ("usual lunch"), log its exact items and drop Claude's guess for it.
+  const saved = matchMeal_(req.input);
+  let fromMeal = [];
+  if (saved) {
+    const words = norm_(saved.name).split(' ').filter(function (w) { return w.length > 2; });
+    items = items.filter(function (it) {
+      const n = norm_(it.food_name);
+      return !(n.indexOf(norm_(saved.name)) >= 0 || words.every(function (w) { return n.indexOf(w) >= 0; }) || /\busual\b/.test(n));
+    });
+    fromMeal = logMeal_({ meal_id: saved.meal_id, meal: meal, date: date }).items;
+  }
+  if (!items.length && !fromMeal.length) throw new Error('No foods found in the text. Each line needs a name, a | and kcal.');
   items.forEach(function (it) {
-    addEntry_({ entry: Object.assign({}, it, { date: req.date || today_(), meal: meal, source: req.source || 'claude' }) });
+    addEntry_({ entry: Object.assign({}, it, { date: date, meal: meal, source: req.source || 'claude' }) });
   });
-  const kcal = items.reduce(function (s, it) { return s + it.kcal; }, 0);
+  items = fromMeal.concat(items);
+  const kcal = items.reduce(function (s, it) { return s + num_(it.kcal); }, 0);
   const st = status_();
   return {
     items: items,
@@ -440,4 +465,77 @@ function summary_() {
   }
   lines.push('Streaks: ' + d.streaks.logging + ' days logging, ' + d.streaks.protein + ' days hitting protein.');
   return { text: lines.join('\n') };
+}
+
+// ---------- saved meals ----------
+
+function norm_(t) { return String(t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+
+function mealRows_() {
+  return rows_('Meals').filter(function (m) { return m.name; }).map(function (m) {
+    let items = [];
+    try { items = JSON.parse(m.items_json || '[]'); } catch (e) { items = []; }
+    return { _row: m._row, meal_id: m.meal_id, name: String(m.name), items: items, times_logged: num_(m.times_logged), last_used: m.last_used };
+  });
+}
+
+// Longest saved meal name contained in the text wins ("usual lunch" beats "lunch").
+function matchMeal_(text) {
+  const t = ' ' + norm_(text) + ' ';
+  if (!text) return null;
+  return mealRows_().filter(function (m) { return t.indexOf(' ' + norm_(m.name) + ' ') >= 0; })
+    .sort(function (a, b) { return b.name.length - a.name.length; })[0] || null;
+}
+
+function meals_() {
+  const meals = mealRows_().sort(function (a, b) { return b.times_logged - a.times_logged; }).map(function (m) {
+    const kcal = m.items.reduce(function (s, it) { return s + num_(it.kcal); }, 0);
+    const protein = m.items.reduce(function (s, it) { return s + num_(it.protein_g); }, 0);
+    return { meal_id: m.meal_id, name: m.name, items: m.items, kcal: Math.round(kcal), protein_g: round1_(protein) };
+  });
+  return { meals: meals };
+}
+
+function saveMeal_(req) {
+  const name = String(req.name || '').trim();
+  if (!name) throw new Error('Give the meal a name');
+  const keep = ['food_name', 'amount', 'kcal', 'carbs_g', 'protein_g', 'fat_g', 'fibre_g', 'sugar_g'];
+  const items = (req.items || []).map(function (it) {
+    const o = {};
+    keep.forEach(function (k) { if (it[k] !== undefined && it[k] !== '') o[k] = it[k]; });
+    return o;
+  }).filter(function (it) { return it.food_name; });
+  if (!items.length) throw new Error('No foods to save');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sh = sheet_('Meals');
+    const hit = mealRows_().filter(function (m) { return norm_(m.name) === norm_(name); })[0];
+    const row = [hit ? hit.meal_id : Utilities.getUuid().slice(0, 8), name, JSON.stringify(items), hit ? hit.times_logged : 0, hit ? hit.last_used : ''];
+    if (hit) sh.getRange(hit._row, 1, 1, row.length).setValues([row]);
+    else sh.appendRow(row);
+    return { meal_id: row[0], replaced: !!hit };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function logMeal_(req) {
+  const m = mealRows_().filter(function (x) {
+    return (req.meal_id && x.meal_id === req.meal_id) || (!req.meal_id && req.name && norm_(x.name) === norm_(req.name));
+  })[0];
+  if (!m) throw new Error('Saved meal not found');
+  const date = req.date || today_(), slot = req.meal || defaultMeal_();
+  m.items.forEach(function (it) {
+    addEntry_({ entry: Object.assign({}, it, { date: date, meal: slot, source: 'saved meal: ' + m.name }) });
+  });
+  sheet_('Meals').getRange(m._row, 4, 1, 2).setValues([[m.times_logged + 1, today_()]]);
+  return { items: m.items, name: m.name };
+}
+
+function deleteMeal_(req) {
+  const m = mealRows_().filter(function (x) { return x.meal_id === req.meal_id; })[0];
+  if (!m) throw new Error('Saved meal not found');
+  sheet_('Meals').deleteRow(m._row);
+  return {};
 }

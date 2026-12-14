@@ -94,3 +94,39 @@ console.log('backend: all checks passed');
   assert.ok(!r.ok && /Fields received: key, actoin/.test(r.error) && /^Error:/.test(r.message), JSON.stringify(r));
   console.log('backend: forgiving-field checks passed');
 }
+
+// Saved meals.
+{
+  const env5 = makeEnv(process.argv[2] || require('path').join(__dirname, '../apps-script/Code.gs'));
+  delete env5.sheets.Meals; // sheets set up before Meals existed must still work
+  const c5 = (o) => env5.post(JSON.stringify({ key: env5.passcode, ...o }));
+  const today = env5.ctx.today_();
+  const lunch = [
+    { food_name: 'Chicken wrap', amount: '1', kcal: 450, carbs_g: 40, protein_g: 35, fat_g: 15 },
+    { food_name: 'Protein yoghurt', kcal: 140, carbs_g: 12, protein_g: 20, fat_g: 1, entry_id: 'x', confidence: '' },
+  ];
+  let r = c5({ action: 'saveMeal', name: 'Usual lunch', items: lunch });
+  assert.ok(r.ok, r.error); assert.equal(r.replaced, false);
+  assert.equal(c5({ action: 'saveMeal', name: 'usual  lunch', items: lunch }).replaced, true);
+  assert.equal(c5({ action: 'saveMeal', name: '', items: lunch }).ok, false);
+  r = c5({ action: 'meals' });
+  assert.equal(r.meals.length, 1); assert.equal(r.meals[0].kcal, 590); assert.ok(!('entry_id' in r.meals[0].items[1]));
+  r = c5({ action: 'logMeal', meal_id: r.meals[0].meal_id, meal: 'lunch', date: today });
+  assert.ok(r.ok, r.error);
+  let d = c5({ action: 'day', date: today });
+  assert.equal(d.totals.kcal, 590); assert.equal(d.entries[0].meal, 'lunch');
+  // Log food Shortcut: "usual lunch plus a flat white" -> saved meal + Claude's coffee, Claude's lunch guess dropped
+  const claude = 'Usual lunch | 600 kcal | carbs 50 g | protein 30 g | fat 20 g | range 400-800 | confidence low\nFlat white | 110 kcal | carbs 9 g | protein 6 g | fat 6 g | range 90-130 | confidence high';
+  r = c5({ action: 'logText', input: 'My usual lunch plus a flat white', text: claude });
+  assert.ok(r.ok, r.error); assert.ok(/Logged 3 items, 700 kcal/.test(r.message), r.message);
+  // No saved-meal words: Claude's lines are logged as before
+  r = c5({ action: 'logText', input: 'a banana', text: 'Banana | 105 kcal | carbs 27 g | protein 1 g | fat 0 g' });
+  assert.ok(/Logged 1 item, 105 kcal/.test(r.message), r.message);
+  d = c5({ action: 'day', date: today });
+  assert.equal(d.totals.kcal, 590 + 700 + 105);
+  assert.equal(c5({ action: 'meals' }).meals[0].times_logged === undefined, true);
+  const id = c5({ action: 'meals' }).meals[0].meal_id;
+  assert.ok(c5({ action: 'deleteMeal', meal_id: id }).ok);
+  assert.equal(c5({ action: 'meals' }).meals.length, 0);
+  console.log('backend: saved-meal checks passed');
+}

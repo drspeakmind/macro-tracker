@@ -28,10 +28,13 @@ Actions, in order:
    - `action`: `logText`
    - `text`: the *Response* variable from Ask Claude
    - `source`: `claude shortcut`
+   - `input`: the *Provided Input* variable (what you typed). This lets the tracker spot saved meals, see below.
 5. **Get Dictionary Value**: get value for `message` in *Contents of URL*.
 6. **Show Notification**: show the *Dictionary Value*.
 
 The notification reads something like "Logged 2 items, 430 kcal. 1,120 kcal and 96 g protein left today." The tracker guesses the meal from the time of day. Tap an entry in the app to change it.
+
+**Saved meals:** in the tracker, tap **Save as meal** on a meal group and give it a name such as `usual lunch`. When you say that name to Log food ("usual lunch plus a flat white"), the tracker logs the saved meal's exact numbers and only uses Claude's estimate for anything extra. This needs the `input` field from step 4.
 
 **Prompt for step 2:**
 

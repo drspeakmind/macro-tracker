@@ -12,7 +12,7 @@ const srv = http.createServer((q, s) => {
   const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  page.on('dialog', (d) => d.accept());
+  page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? d.defaultValue() : undefined));
   await page.route('https://script.fake/exec', async (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(env.post(route.request().postData())) }));
   await page.route('https://world.openfoodfacts.org/**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(
     route.request().url().includes('5012345678900') ? { status: 1, product: { product_name: 'Protein Yoghurt', brands: 'Brandco', serving_quantity: 200, product_quantity: 450, nutriments: { 'energy-kcal_100g': 70, carbohydrates_100g: 6, proteins_100g: 10, fat_100g: 0.4 } } } : { status: 0 }) }));
@@ -53,6 +53,13 @@ const srv = http.createServer((q, s) => {
   // log again
   await page.click('[data-again]:near(:text("Steak"))');
   await page.waitForFunction(() => document.querySelectorAll('#entries .item').length === 5);
+  // save the snack group as a meal, then log it from + Add food
+  await page.click('[data-save="snack"]');
+  await page.waitForFunction(() => document.getElementById('banner').textContent.includes('Saved "usual snack"'));
+  await page.click('#addBtn');
+  await page.waitForSelector('#savedMeals [data-meal]');
+  await page.click('#savedMeals [data-meal]');
+  await page.waitForFunction(() => document.querySelectorAll('#entries .item').length === 7);
   const streak = await page.textContent('#streakText'); if (!streak.includes('1-day logging streak')) throw new Error('streak ' + streak);
   await page.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/today.png' : '/tmp/today.png' });
   // saved food shows next time
