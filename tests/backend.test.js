@@ -31,3 +31,18 @@ r = call({ action: 'status' }); assert.ok(r.ok && typeof r.entries === 'number')
 assert.equal(call({ action: 'bogus' }).ok, false);
 assert.ok(env.sheets.Daily.formula.includes('QUERY'));
 console.log('backend: all checks passed');
+
+// Sheets may store dates as real Date values; reads must still match by day.
+{
+  const env2 = makeEnv(process.argv[2] || require('path').join(__dirname, '../apps-script/Code.gs'));
+  const c2 = (o) => env2.post(JSON.stringify({ key: env2.passcode, ...o }));
+  c2({ action: 'addEntry', entry: { date: '2026-12-14', food_name: 'Eggs', kcal: 150 } });
+  c2({ action: 'addWeight', date: '2026-12-14', kg: 77 });
+  env2.sheets.Entries.data[1][1] = new Date('2026-12-14T00:00:00Z');
+  env2.sheets.Entries.data[1][2] = new Date('1899-12-30T15:50:00Z');
+  env2.sheets.Weight.data[1][0] = new Date('2026-12-14T00:00:00Z');
+  const d = c2({ action: 'day', date: '2026-12-14' });
+  assert.equal(d.entries.length, 1); assert.equal(d.totals.kcal, 150); assert.equal(d.weights.length, 1);
+  assert.ok(c2({ action: 'deleteEntry', entry_id: d.entries[0].entry_id }).ok);
+  console.log('backend: date-value checks passed');
+}

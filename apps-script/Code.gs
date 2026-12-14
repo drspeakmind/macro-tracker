@@ -112,9 +112,16 @@ function rows_(name) {
   const header = values.shift();
   return values.map(function (r, i) {
     const o = { _row: i + 2 };
-    header.forEach(function (h, j) { o[h] = r[j]; });
+    header.forEach(function (h, j) { o[h] = cell_(h, r[j]); });
     return o;
   });
+}
+
+// Sheets can turn typed dates and times into real date values; turn them back into text.
+function cell_(header, v) {
+  if (Object.prototype.toString.call(v) !== '[object Date]') return v;
+  if (header === 'time') return Utilities.formatDate(v, TZ, 'HH:mm');
+  return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
 }
 
 function today_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
