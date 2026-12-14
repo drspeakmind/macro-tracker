@@ -82,16 +82,26 @@ function doPost(e) {
   return handle_(body);
 }
 
-function handle_(req) {
+function handle_(raw) {
   try {
+    // Shortcuts and phone keyboards can add capitals or stray spaces; tidy field names and text values.
+    const req = {};
+    Object.keys(raw || {}).forEach(function (k) {
+      const v = raw[k];
+      req[String(k).trim().toLowerCase()] = typeof v === 'string' ? v.trim() : v;
+    });
     const passcode = PropertiesService.getScriptProperties().getProperty('PASSCODE');
     if (!passcode || req.key !== passcode) return json_({ ok: false, error: 'Wrong passcode' });
+    if (!req.action && req.text) req.action = 'logText';
     const actions = {
       day: day_, addEntry: addEntry_, updateEntry: updateEntry_, deleteEntry: deleteEntry_, addWeight: addWeight_,
       foods: foods_, status: status_, summary: summary_, parseText: parseText_, logText: logText_,
     };
-    const fn = actions[req.action];
-    if (!fn) return json_({ ok: false, error: 'Unknown action: ' + req.action });
+    const name = Object.keys(actions).filter(function (a) { return a.toLowerCase() === String(req.action || '').toLowerCase(); })[0];
+    const fn = actions[name];
+    if (!fn) {
+      return json_({ ok: false, error: 'Unknown action: ' + req.action + '. Fields received: ' + Object.keys(raw || {}).join(', ') });
+    }
     return json_(Object.assign({ ok: true }, fn(req)));
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
@@ -99,6 +109,8 @@ function handle_(req) {
 }
 
 function json_(obj) {
+  // Shortcuts show the "message" field, so errors carry one too.
+  if (obj.ok === false && !obj.message) obj.message = 'Error: ' + obj.error;
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 

@@ -81,3 +81,16 @@ console.log('backend: all checks passed');
   assert.ok(s.ok && /Today: 620 of \d+ kcal/.test(s.text) && /Streaks: 3 days logging, 2 days hitting protein/.test(s.text), s.text);
   console.log('backend: phase 2 checks passed');
 }
+
+// Forgiving field names from Shortcuts.
+{
+  const env4 = makeEnv(process.argv[2] || require('path').join(__dirname, '../apps-script/Code.gs'));
+  const line = 'Banana | 105 kcal | carbs 27 g | protein 1 g | fat 0 g | range 90-120 | confidence high';
+  let r = env4.post(JSON.stringify({ ' Key': env4.passcode + ' ', 'Action ': 'logtext', Text: line }));
+  assert.ok(r.ok, JSON.stringify(r));
+  r = env4.post(JSON.stringify({ key: env4.passcode, text: line }));
+  assert.ok(r.ok, 'text alone means logText');
+  r = env4.post(JSON.stringify({ key: env4.passcode, actoin: 'x' }));
+  assert.ok(!r.ok && /Fields received: key, actoin/.test(r.error) && /^Error:/.test(r.message), JSON.stringify(r));
+  console.log('backend: forgiving-field checks passed');
+}
