@@ -34,6 +34,9 @@ main { padding: 0 14px; }
 .week .bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 8px; }
 .week .bar div { height: 100%; background: var(--kcal); width: 0; }
 .week .bar div.over { background: var(--over); }
+.week .gap { margin-top: 14px; }
+#dayBar { background: var(--protein); }
+#dayBar.over { background: var(--over); }
 
 .meal h3 { font-size: 13px; color: var(--muted); margin: 14px 0 4px; }
 .list { list-style: none; margin: 0; padding: 0; }

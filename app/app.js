@@ -88,6 +88,13 @@ function renderDay(day) {
     ring('Carbs', t.carbs_g, g.carbs_g, 'g', 'var(--carbs)') +
     ring('Fat', t.fat_g, g.fat_g, 'g', 'var(--fat)');
 
+  const dayLeft = g.kcal - t.kcal;
+  $('dayLabel').textContent = state.date === londonDate() ? 'Today' : 'This day';
+  $('dayText').textContent = dayLeft >= 0 ? `${r0(dayLeft).toLocaleString()} of ${g.kcal.toLocaleString()} kcal left`
+    : `${r0(-dayLeft).toLocaleString()} kcal over ${g.kcal.toLocaleString()}`;
+  $('dayBar').style.width = Math.min(100, (t.kcal / g.kcal) * 100) + '%';
+  $('dayBar').classList.toggle('over', dayLeft < 0);
+
   const w = day.week, left = w.budget - w.used;
   $('weekText').textContent = left >= 0 ? `${left.toLocaleString()} of ${w.budget.toLocaleString()} kcal left`
     : `${(-left).toLocaleString()} kcal over ${w.budget.toLocaleString()}`;
