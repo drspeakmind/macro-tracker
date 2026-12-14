@@ -174,7 +174,7 @@ document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
 let scanner = null;
 
 function showStep(id) {
-  ['step-choose', 'step-scan', 'step-paste', 'step-confirm'].forEach((s) => $(s).classList.toggle('hidden', s !== id));
+  ['step-choose', 'step-scan', 'step-claude', 'step-paste', 'step-confirm'].forEach((s) => $(s).classList.toggle('hidden', s !== id));
   if (id !== 'step-scan') stopScan();
 }
 
@@ -207,13 +207,53 @@ $('savedFoods').addEventListener('click', (ev) => {
   });
 });
 
+// ---------- Ask Claude (no Shortcuts) ----------
+
+const FORMAT = 'Reply with ONLY one line per food item, in exactly this format, and nothing else:\n' +
+  'name | kcal kcal | carbs N g | protein N g | fat N g | range LOW-HIGH | confidence high/medium/low';
+
+function foodPrompt(desc) {
+  return 'You estimate food for my calorie tracker. I\'m in the UK, so assume UK portions and products unless I say otherwise. ' +
+    'If a chain restaurant dish is named or recognisable, use its published nutrition.\n\n' +
+    (desc ? 'What I ate: ' + desc + '\n\n' : 'Estimate the food in the photo I\'m attaching. Identify each item and estimate its portion.\n\n') +
+    FORMAT;
+}
+
+async function openClaude(prompt) {
+  try { await navigator.clipboard.writeText(prompt); } catch (e) { /* clipboard not allowed; the link still prefills */ }
+  window.location.href = 'https://claude.ai/new?q=' + encodeURIComponent(prompt);
+}
+
+$('chooseClaude').onclick = () => { showStep('step-claude'); $('claudeFood').value = ''; $('claudeFood').focus(); };
+$('goClaude').onclick = () => {
+  const prompt = foodPrompt($('claudeFood').value.trim());
+  // When Neil comes back, the sheet is waiting on the paste step.
+  $('choosePaste').click();
+  openClaude(prompt);
+};
+
+$('askUpdate').onclick = async () => {
+  $('askUpdate').disabled = true;
+  try {
+    const { text } = await api('summary');
+    openClaude('Here are today\'s numbers from my calorie tracker. I\'m a 42-year-old man losing fat while keeping muscle, ' +
+      'aiming for 70 kg. Weekday target 1,790 kcal, weekend 2,700 kcal, 160 g protein every day. I socialise at weekends, ' +
+      'so banking calories during the week matters.\n\n' + text + '\n\nIn under 80 words, give me an honest, encouraging update, ' +
+      'then one practical suggestion for the rest of today, naming a food or meal that fits what I have left, especially protein.');
+  } catch (e) { banner(e.message); } finally { $('askUpdate').disabled = false; }
+};
+
+$('pasteClip').onclick = async () => {
+  try {
+    const t = await navigator.clipboard.readText();
+    if (t) { $('pasteText').value = t; $('readPaste').click(); }
+  } catch (e) { $('pasteText').focus(); }
+};
+
 $('choosePaste').onclick = () => {
   showStep('step-paste');
   $('pasteMeal').value = defaultMeal();
   $('pasteItems').innerHTML = ''; $('logPaste').disabled = true;
-  if (navigator.clipboard && navigator.clipboard.readText) {
-    navigator.clipboard.readText().then((t) => { if (t && t.includes('|')) { $('pasteText').value = t; $('readPaste').click(); } }).catch(() => {});
-  }
 };
 
 $('readPaste').onclick = async () => {

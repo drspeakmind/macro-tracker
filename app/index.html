@@ -31,6 +31,7 @@
         <div class="bar"><div id="weekBar"></div></div>
         <p id="streakText" class="muted streaks"></p>
       </div>
+      <button id="askUpdate" class="big">Ask Claude how I'm doing</button>
       <div id="entries"></div>
     </section>
 
@@ -85,6 +86,7 @@
       <div id="step-choose">
         <button id="chooseScan" class="big">Scan barcode</button>
         <button id="chooseManual" class="big">Type it in</button>
+        <button id="chooseClaude" class="big">Ask Claude (describe or photo)</button>
         <button id="choosePaste" class="big">Paste from Claude</button>
         <div id="savedFoods"></div>
       </div>
@@ -96,10 +98,17 @@
         <p id="scanMsg" class="muted"></p>
       </div>
 
+      <div id="step-claude" class="hidden">
+        <label>What did you eat? Leave blank if you're sending a photo.
+          <textarea id="claudeFood" rows="3" placeholder="Two eggs on sourdough with butter, flat white"></textarea></label>
+        <button id="goClaude" type="button" class="primary wide">Open Claude</button>
+        <p class="muted">Claude opens with the question ready. Add a photo there if you have one, send it, then copy Claude's reply and come back here. The prompt is also copied, in case it doesn't fill in.</p>
+      </div>
+
       <div id="step-paste" class="hidden">
         <p class="muted">Paste Claude's reply. Each food on its own line, like:<br>Chicken breast | 320 kcal | carbs 0 g | protein 58 g | fat 8 g | range 260-380 | confidence medium</p>
         <textarea id="pasteText" rows="6"></textarea>
-        <button id="readPaste" type="button">Read it</button>
+        <div class="row"><button id="pasteClip" type="button">Paste Claude's reply</button><button id="readPaste" type="button">Read it</button></div>
         <ul id="pasteItems" class="list"></ul>
         <label>Meal
           <select id="pasteMeal"><option>breakfast</option><option>lunch</option><option>dinner</option><option>snack</option></select>
