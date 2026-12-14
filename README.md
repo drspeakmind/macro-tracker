@@ -14,7 +14,7 @@ Phase 1 includes:
 ### 1. Create the Sheet and backend
 
 1. Create a new Google Sheet called **Macro tracker**.
-2. Open **Extensions > Apps Script**, delete what's there, and paste in everything from `apps-script/Code.gs`. Save.
+2. Open **Extensions > Apps Script**, delete what's there, and paste in everything from [`apps-script/Code.gs`](apps-script/Code.gs). The quickest way to copy it is the [plain-text version](https://raw.githubusercontent.com/drspeakmind/macro-tracker/main/apps-script/Code.gs): Select All, Copy. Save.
 3. Back in the Sheet, reload the page. A **Tracker** menu appears. Choose **Tracker > Set up / show passcode** and approve the permission prompt (it only asks for access to this spreadsheet).
 4. Copy the **passcode** it shows.
 5. In Apps Script, click **Deploy > New deployment**, choose type **Web app**, set *Execute as* **Me** and *Who has access* **Anyone**, then **Deploy**. Copy the **Web app URL** (it ends in `/exec`).
