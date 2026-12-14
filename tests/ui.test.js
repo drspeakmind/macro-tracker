@@ -36,7 +36,25 @@ const srv = http.createServer((q, s) => {
   if (await page.inputValue('#fProtein') !== '45') throw new Error('pack protein ' + await page.inputValue('#fProtein'));
   await page.click('#step-confirm .primary');
   await page.waitForFunction(() => document.querySelectorAll('.item').length === 2);
-  await page.screenshot({ path: '/tmp/mt-test/today.png' });
+  // paste from Claude
+  await page.click('#addBtn'); await page.click('#choosePaste');
+  await page.fill('#pasteText', 'Estimate:\nSteak | 600 kcal | carbs 0 g | protein 60 g | fat 40 g | range 500-700 | confidence medium\nSalad | 80 kcal | carbs 10 g | protein 2 g | fat 4 g | range 50-120 | confidence high');
+  await page.click('#readPaste');
+  await page.waitForFunction(() => document.querySelectorAll('#pasteItems .item').length === 2 && !document.getElementById('logPaste').disabled);
+  await page.selectOption('#pasteMeal', 'dinner');
+  await page.click('#logPaste');
+  await page.waitForFunction(() => document.querySelectorAll('#entries .item').length === 4);
+  // edit the salad
+  await page.click('[data-edit]:has-text("Salad")');
+  await page.waitForSelector('#step-confirm:not(.hidden)');
+  if (await page.inputValue('#fKcal') !== '80') throw new Error('edit prefill');
+  await page.fill('#fKcal', '120'); await page.click('#step-confirm .primary');
+  await page.waitForFunction(() => document.getElementById('entries').textContent.includes('120 kcal'));
+  // log again
+  await page.click('[data-again]:near(:text("Steak"))');
+  await page.waitForFunction(() => document.querySelectorAll('#entries .item').length === 5);
+  const streak = await page.textContent('#streakText'); if (!streak.includes('1-day logging streak')) throw new Error('streak ' + streak);
+  await page.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/today.png' : '/tmp/today.png' });
   // saved food shows next time
   await page.click('#addBtn'); await page.waitForSelector('#savedFoods .item'); await page.click('#closeSheet');
   // weight in st lb
@@ -46,7 +64,7 @@ const srv = http.createServer((q, s) => {
   const w = await page.textContent('#weightList'); if (!w.includes('12 st 2 lb')) throw new Error('weight text ' + w);
   await page.click('[data-unit="kg"]');
   const wk = await page.textContent('#weightList'); if (!wk.includes('77.1 kg')) throw new Error('kg text ' + wk);
-  await page.screenshot({ path: '/tmp/mt-test/weight.png' });
+  await page.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/weight.png' : '/tmp/weight.png' });
   console.log(errors.length ? 'ERRORS: ' + errors.join('\n') : 'ui: all checks passed');
   await browser.close(); srv.close();
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });

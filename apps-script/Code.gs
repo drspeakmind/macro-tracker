@@ -87,8 +87,8 @@ function handle_(req) {
     const passcode = PropertiesService.getScriptProperties().getProperty('PASSCODE');
     if (!passcode || req.key !== passcode) return json_({ ok: false, error: 'Wrong passcode' });
     const actions = {
-      day: day_, addEntry: addEntry_, deleteEntry: deleteEntry_, addWeight: addWeight_,
-      foods: foods_, status: status_,
+      day: day_, addEntry: addEntry_, updateEntry: updateEntry_, deleteEntry: deleteEntry_, addWeight: addWeight_,
+      foods: foods_, status: status_, summary: summary_, parseText: parseText_, logText: logText_,
     };
     const fn = actions[req.action];
     if (!fn) return json_({ ok: false, error: 'Unknown action: ' + req.action });
@@ -203,6 +203,7 @@ function day_(req) {
     week: { start: week[0], end: week[6], budget: weekBudget, used: Math.round(weekUsed) },
     weights: weights,
     goal_kg: num_(s.weight_goal_kg),
+    streaks: streaks_(all, s),
   };
 }
 
@@ -302,4 +303,129 @@ function status_() {
     date: date, entries: entries.length, weighed: weighed,
     kcal_left: Math.round(target.kcal - t.kcal), protein_left: Math.round(target.protein_g - t.protein_g),
   };
+}
+
+// ---------- Phase 2: editing, streaks, Claude text, summary ----------
+
+function updateEntry_(req) {
+  const e = req.entry || {};
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const hit = rows_('Entries').filter(function (x) { return x.entry_id === req.entry_id; })[0];
+    if (!hit) throw new Error('Entry not found');
+    const row = TABS.Entries.map(function (h) {
+      if (h === 'entry_id') return hit.entry_id;
+      const v = e[h] !== undefined ? e[h] : hit[h];
+      return v === undefined || v === null ? '' : v;
+    });
+    sheet_('Entries').getRange(hit._row, 1, 1, row.length).setValues([row]);
+    return {};
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Days in a row (ending today, or yesterday if today has no entries yet) with at least two entries,
+// and days in a row hitting the protein target.
+function streaks_(all, s) {
+  const byDate = {};
+  all.forEach(function (e) {
+    const d = String(e.date);
+    if (!byDate[d]) byDate[d] = { n: 0, protein: 0 };
+    byDate[d].n += 1;
+    byDate[d].protein += num_(e.protein_g);
+  });
+  const today = today_();
+  const prev = function (d) { return Utilities.formatDate(new Date(new Date(d + 'T12:00:00Z').getTime() - 864e5), 'UTC', 'yyyy-MM-dd'); };
+  const count = function (ok) {
+    let d = ok(today) ? today : prev(today), n = 0;
+    while (ok(d) && n < 3650) { n++; d = prev(d); }
+    return n;
+  };
+  return {
+    logging: count(function (d) { return byDate[d] && byDate[d].n >= 2; }),
+    protein: count(function (d) { return byDate[d] && byDate[d].protein >= targetsFor_(d, s).protein_g; }),
+  };
+}
+
+// Reads Claude's reply, one food per line, in the format asked for by the Shortcuts:
+//   Grilled chicken breast | 320 kcal | carbs 0 g | protein 58 g | fat 8 g | range 260-380 | confidence medium
+// It is forgiving about bullets, spacing and units.
+function parseFoodText_(text) {
+  const items = [];
+  String(text || '').split(/\r?\n/).forEach(function (line) {
+    if (line.indexOf('|') < 0 || !/kcal/i.test(line)) return;
+    const parts = line.split('|').map(function (p) { return p.trim(); });
+    const name = parts[0].replace(/^[\s\-*•\d.)]+/, '').replace(/\*\*/g, '').trim();
+    if (!name || /^item|^food$/i.test(name)) return;
+    const find = function (re) {
+      for (let i = 1; i < parts.length; i++) { const m = parts[i].match(re); if (m) return m; }
+      return null;
+    };
+    const n = function (m, i) { return m ? Number(m[i || 1]) : 0; };
+    const kcal = find(/^~?\s*(\d+(?:\.\d+)?)\s*kcal/i);
+    if (!kcal) return;
+    const range = find(/range\D*(\d+)\s*[-–to]+\s*(\d+)/i);
+    const conf = find(/confidence\W*(high|medium|low)/i);
+    items.push({
+      food_name: name,
+      kcal: Math.round(n(kcal)),
+      carbs_g: round1_(n(find(/carb\w*\D*(\d+(?:\.\d+)?)/i))),
+      protein_g: round1_(n(find(/protein\D*(\d+(?:\.\d+)?)/i))),
+      fat_g: round1_(n(find(/fat\D*(\d+(?:\.\d+)?)/i))),
+      kcal_low: range ? Number(range[1]) : '',
+      kcal_high: range ? Number(range[2]) : '',
+      confidence: conf ? conf[1].toLowerCase() : '',
+    });
+  });
+  return items;
+}
+
+function parseText_(req) {
+  return { items: parseFoodText_(req.text) };
+}
+
+function logText_(req) {
+  const items = parseFoodText_(req.text);
+  if (!items.length) throw new Error('No foods found in the text. Each line needs a name, a | and kcal.');
+  const meal = req.meal || defaultMeal_();
+  items.forEach(function (it) {
+    addEntry_({ entry: Object.assign({}, it, { date: req.date || today_(), meal: meal, source: req.source || 'claude' }) });
+  });
+  const kcal = items.reduce(function (s, it) { return s + it.kcal; }, 0);
+  const st = status_();
+  return {
+    items: items,
+    message: 'Logged ' + items.length + (items.length === 1 ? ' item, ' : ' items, ') + kcal + ' kcal. ' +
+      st.kcal_left + ' kcal and ' + st.protein_left + ' g protein left today.',
+  };
+}
+
+function defaultMeal_() {
+  const h = Number(Utilities.formatDate(new Date(), TZ, 'H'));
+  return h < 11 ? 'breakfast' : h < 15 ? 'lunch' : h < 18 ? 'snack' : 'dinner';
+}
+
+// Plain-text numbers for the "How am I doing?" Shortcut to hand to Claude.
+function summary_() {
+  const d = day_({ date: today_() });
+  const t = d.totals, g = d.targets, w = d.week;
+  const lines = [];
+  lines.push('Date: ' + d.date + (g.weekend ? ' (weekend)' : ' (weekday)'));
+  lines.push('Today: ' + Math.round(t.kcal) + ' of ' + g.kcal + ' kcal, ' + t.protein_g + ' of ' + g.protein_g + ' g protein, ' +
+    t.carbs_g + ' g carbs' + (g.carbs_g ? ' (target ' + g.carbs_g + ')' : '') + ', ' +
+    t.fat_g + ' g fat' + (g.fat_g ? ' (target ' + g.fat_g + ')' : '') + ', ' + d.entries.length + ' entries.');
+  lines.push('Logged today: ' + (d.entries.map(function (e) { return e.food_name + ' ' + Math.round(e.kcal) + ' kcal'; }).join('; ') || 'nothing yet'));
+  const daysLeft = 7 - (w.start ? Math.round((new Date(d.date + 'T12:00:00Z') - new Date(w.start + 'T12:00:00Z')) / 864e5) : 0);
+  lines.push('This week (Mon to Sun): ' + w.used + ' of ' + w.budget + ' kcal used, ' + (w.budget - w.used) +
+    ' left across ' + daysLeft + ' days including today.');
+  const ws = d.weights;
+  if (ws.length) {
+    const last7 = ws.slice(-7), avg = last7.reduce(function (s, x) { return s + x.kg; }, 0) / last7.length;
+    lines.push('Weight: latest ' + ws[ws.length - 1].kg + ' kg on ' + ws[ws.length - 1].date + ', recent average ' +
+      round1_(avg) + ' kg, goal ' + d.goal_kg + ' kg.');
+  }
+  lines.push('Streaks: ' + d.streaks.logging + ' days logging, ' + d.streaks.protein + ' days hitting protein.');
+  return { text: lines.join('\n') };
 }

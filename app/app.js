@@ -57,17 +57,17 @@ async function loadDay() {
   }
 }
 
-function ring(name, value, target, unit, color) {
+function ring(name, value, target, unit, color, overIsGood = false) {
   const r = 34, c = 2 * Math.PI * r;
   let frac = 0, label;
   if (target) {
     frac = Math.min(value / target, 1);
     const left = target - value;
-    label = left >= 0 ? `${r0(left)}${unit} left` : `${r0(-left)}${unit} over`;
+    label = left > 0 ? `${r0(left)}${unit} left` : overIsGood ? 'Target hit' : left === 0 ? 'On target' : `${r0(-left)}${unit} over`;
   } else {
     label = `${r0(value)}${unit}`;
   }
-  const over = target && value > target;
+  const over = target && value > target && !overIsGood;
   return `<div class="ring">
     <svg viewBox="0 0 84 84" aria-hidden="true">
       <circle cx="42" cy="42" r="${r}" fill="none" stroke="var(--line)" stroke-width="8"/>
@@ -84,7 +84,7 @@ function renderDay(day) {
   const t = day.totals, g = day.targets;
   $('rings').innerHTML =
     ring('kcal', t.kcal, g.kcal, '', 'var(--kcal)') +
-    ring('Protein', t.protein_g, g.protein_g, 'g', 'var(--protein)') +
+    ring('Protein', t.protein_g, g.protein_g, 'g', 'var(--protein)', true) +
     ring('Carbs', t.carbs_g, g.carbs_g, 'g', 'var(--carbs)') +
     ring('Fat', t.fat_g, g.fat_g, 'g', 'var(--fat)');
 
@@ -93,6 +93,8 @@ function renderDay(day) {
     : `${(-left).toLocaleString()} kcal over ${w.budget.toLocaleString()}`;
   $('weekBar').style.width = Math.min(100, (w.used / w.budget) * 100) + '%';
   $('weekBar').classList.toggle('over', left < 0);
+  const st = day.streaks || { logging: 0, protein: 0 };
+  $('streakText').textContent = `${st.logging}-day logging streak · ${st.protein} ${st.protein === 1 ? 'day' : 'days'} in a row on protein`;
 
   const meals = ['breakfast', 'lunch', 'dinner', 'snack'];
   $('entries').innerHTML = day.entries.length ? meals.map((m) => {
@@ -100,9 +102,10 @@ function renderDay(day) {
     if (!list.length) return '';
     const kcal = list.reduce((s, e) => s + e.kcal, 0);
     return `<div class="meal"><h3>${m[0].toUpperCase() + m.slice(1)} · ${r0(kcal)} kcal</h3><ul class="list">${list.map((e) => `
-      <li class="item"><div><div>${esc(e.food_name)}</div>
-        <div class="sub">${esc(e.amount || '')} ${r0(e.kcal)} kcal · P ${r1(e.protein_g)} · C ${r1(e.carbs_g)} · F ${r1(e.fat_g)}</div></div>
-        <button class="del" data-id="${esc(e.entry_id)}" aria-label="Delete ${esc(e.food_name)}">&times;</button></li>`).join('')}
+      <li class="item"><div class="tap" data-edit="${esc(e.entry_id)}"><div>${esc(e.food_name)}</div>
+        <div class="sub">${esc(e.amount || '')} ${r0(e.kcal)} kcal · P ${r1(e.protein_g)} · C ${r1(e.carbs_g)} · F ${r1(e.fat_g)}${e.confidence ? ' · estimate' : ''}</div></div>
+        <div class="acts"><button class="again" data-again="${esc(e.entry_id)}" aria-label="Log ${esc(e.food_name)} again today">&#8635;</button>
+        <button class="del" data-id="${esc(e.entry_id)}" aria-label="Delete ${esc(e.food_name)}">&times;</button></div></li>`).join('')}
       </ul></div>`;
   }).join('') : '<p class="muted">Nothing logged yet. Tap + to add food.</p>';
 }
@@ -112,10 +115,37 @@ function esc(s) {
 }
 
 $('entries').addEventListener('click', async (ev) => {
-  const btn = ev.target.closest('.del');
-  if (!btn || !confirm('Delete this entry?')) return;
-  try { await api('deleteEntry', { entry_id: btn.dataset.id }); loadDay(); } catch (e) { banner(e.message); }
+  const find = (id) => state.day.entries.find((e) => e.entry_id === id);
+  const del = ev.target.closest('.del'), again = ev.target.closest('[data-again]'), edit = ev.target.closest('[data-edit]');
+  try {
+    if (del) {
+      if (!confirm('Delete this entry?')) return;
+      await api('deleteEntry', { entry_id: del.dataset.id });
+      loadDay();
+    } else if (again) {
+      const e = find(again.dataset.again);
+      const copy = { ...e, date: londonDate(), time: '', meal: e.meal };
+      delete copy.entry_id;
+      await api('addEntry', { entry: copy });
+      banner(`Logged ${e.food_name} again today.`);
+      setTimeout(() => banner(''), 2500);
+      if (state.date !== londonDate()) state.date = londonDate();
+      loadDay();
+    } else if (edit) {
+      openEdit(find(edit.dataset.edit));
+    }
+  } catch (e) { banner(e.message); }
 });
+
+function openEdit(e) {
+  $('sheet').classList.remove('hidden');
+  openConfirm(null);
+  state.editing = e.entry_id;
+  $('sheetTitle').textContent = 'Edit entry';
+  $('fName').value = e.food_name; $('fKcal').value = r0(e.kcal);
+  $('fCarbs').value = r1(e.carbs_g); $('fProtein').value = r1(e.protein_g); $('fFat').value = r1(e.fat_g);
+  $('fMeal').value = e.meal || 'snack';
+}
 
 $('prevDay').onclick = () => { state.date = shiftDate(state.date, -1); loadDay(); };
 $('nextDay').onclick = () => { if (state.date < londonDate()) { state.date = shiftDate(state.date, 1); loadDay(); } };
@@ -137,7 +167,7 @@ document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
 let scanner = null;
 
 function showStep(id) {
-  ['step-choose', 'step-scan', 'step-confirm'].forEach((s) => $(s).classList.toggle('hidden', s !== id));
+  ['step-choose', 'step-scan', 'step-paste', 'step-confirm'].forEach((s) => $(s).classList.toggle('hidden', s !== id));
   if (id !== 'step-scan') stopScan();
 }
 
@@ -147,6 +177,8 @@ function defaultMeal() {
 }
 
 $('addBtn').onclick = async () => {
+  state.editing = null;
+  $('sheetTitle').textContent = 'Add food';
   $('sheet').classList.remove('hidden');
   showStep('step-choose');
   try {
@@ -167,6 +199,36 @@ $('savedFoods').addEventListener('click', (ev) => {
     fibre: +f.fibre_100g, sugar: +f.sugar_100g, source: 'saved',
   });
 });
+
+$('choosePaste').onclick = () => {
+  showStep('step-paste');
+  $('pasteMeal').value = defaultMeal();
+  $('pasteItems').innerHTML = ''; $('logPaste').disabled = true;
+  if (navigator.clipboard && navigator.clipboard.readText) {
+    navigator.clipboard.readText().then((t) => { if (t && t.includes('|')) { $('pasteText').value = t; $('readPaste').click(); } }).catch(() => {});
+  }
+};
+
+$('readPaste').onclick = async () => {
+  $('pasteItems').innerHTML = '<li class="item">Reading…</li>';
+  try {
+    const { items } = await api('parseText', { text: $('pasteText').value });
+    $('pasteItems').innerHTML = items.length ? items.map((it) => `<li class="item"><div><div>${esc(it.food_name)}</div>
+      <div class="sub">${r0(it.kcal)} kcal${it.kcal_low ? ` (${it.kcal_low}–${it.kcal_high})` : ''} · P ${r1(it.protein_g)} · C ${r1(it.carbs_g)} · F ${r1(it.fat_g)}${it.confidence ? ' · ' + esc(it.confidence) + ' confidence' : ''}</div></div></li>`).join('')
+      : '<li class="item">No foods found. Each line needs a name, a | and kcal.</li>';
+    $('logPaste').disabled = !items.length;
+  } catch (e) { $('pasteItems').innerHTML = `<li class="item">${esc(e.message)}</li>`; }
+};
+
+$('logPaste').onclick = async () => {
+  $('logPaste').disabled = true;
+  try {
+    await api('logText', { text: $('pasteText').value, meal: $('pasteMeal').value, date: state.date, source: 'claude paste' });
+    $('pasteText').value = '';
+    $('sheet').classList.add('hidden');
+    loadDay();
+  } catch (e) { alert('Could not save: ' + e.message); $('logPaste').disabled = false; }
+};
 
 $('closeSheet').onclick = () => { stopScan(); $('sheet').classList.add('hidden'); };
 $('chooseManual').onclick = () => openConfirm(null);
@@ -267,7 +329,13 @@ $('step-confirm').addEventListener('submit', async (ev) => {
   }
   const btn = ev.submitter; btn.disabled = true; btn.textContent = 'Saving…';
   try {
-    await api('addEntry', { entry });
+    if (state.editing) {
+      delete entry.date; delete entry.source; delete entry.food;
+      if (!entry.amount) delete entry.amount;
+      await api('updateEntry', { entry_id: state.editing, entry });
+    } else {
+      await api('addEntry', { entry });
+    }
     $('sheet').classList.add('hidden');
     loadDay();
   } catch (e) {

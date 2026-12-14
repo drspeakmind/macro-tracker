@@ -46,3 +46,38 @@ console.log('backend: all checks passed');
   assert.ok(c2({ action: 'deleteEntry', entry_id: d.entries[0].entry_id }).ok);
   console.log('backend: date-value checks passed');
 }
+
+// Phase 2: Claude text, editing, streaks, summary.
+{
+  const env3 = makeEnv(process.argv[2] || require('path').join(__dirname, '../apps-script/Code.gs'));
+  const c3 = (o) => env3.post(JSON.stringify({ key: env3.passcode, ...o }));
+  const claude = [
+    'Here is my estimate:',
+    '- **Grilled chicken breast** | 320 kcal | carbs 0 g | protein 58 g | fat 8 g | range 260-380 | confidence medium',
+    '2. Chips | ~410 kcal | carbs 52g | protein 5g | fat 20g | range 330–500 | confidence low',
+    'Food | kcal | carbs | protein | fat',
+    'Total: about 730 kcal',
+  ].join('\n');
+  let p = c3({ action: 'parseText', text: claude });
+  assert.equal(p.items.length, 2, JSON.stringify(p));
+  assert.deepEqual(p.items[0], { food_name: 'Grilled chicken breast', kcal: 320, carbs_g: 0, protein_g: 58, fat_g: 8, kcal_low: 260, kcal_high: 380, confidence: 'medium' });
+  assert.equal(p.items[1].food_name, 'Chips'); assert.equal(p.items[1].kcal, 410); assert.equal(p.items[1].kcal_high, 500); assert.equal(p.items[1].confidence, 'low');
+  const today = env3.ctx.today_();
+  const l = c3({ action: 'logText', text: claude, meal: 'dinner' });
+  assert.ok(l.ok, l.error); assert.ok(/Logged 2 items, 730 kcal/.test(l.message), l.message);
+  assert.equal(c3({ action: 'logText', text: 'hello' }).ok, false);
+  let d = c3({ action: 'day', date: today });
+  assert.equal(d.entries.length, 2); assert.equal(d.entries[0].meal, 'dinner');
+  assert.ok(c3({ action: 'updateEntry', entry_id: d.entries[1].entry_id, entry: { kcal: 300, food_name: 'Half chips' } }).ok);
+  d = c3({ action: 'day', date: today });
+  assert.equal(d.totals.kcal, 620); assert.equal(d.entries[1].food_name, 'Half chips'); assert.equal(d.entries[1].protein_g, 5);
+  // streaks: today has 2 entries, protein 63 < 160
+  assert.equal(d.streaks.logging, 1); assert.equal(d.streaks.protein, 0);
+  const prev = (n) => { const x = new Date(today + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - n); return x.toISOString().slice(0, 10); };
+  for (const n of [1, 2]) { c3({ action: 'addEntry', entry: { date: prev(n), food_name: 'a', kcal: 100, protein_g: 170 } }); c3({ action: 'addEntry', entry: { date: prev(n), food_name: 'b', kcal: 100 } }); }
+  d = c3({ action: 'day', date: today });
+  assert.equal(d.streaks.logging, 3); assert.equal(d.streaks.protein, 2);
+  const s = c3({ action: 'summary' });
+  assert.ok(s.ok && /Today: 620 of \d+ kcal/.test(s.text) && /Streaks: 3 days logging, 2 days hitting protein/.test(s.text), s.text);
+  console.log('backend: phase 2 checks passed');
+}
